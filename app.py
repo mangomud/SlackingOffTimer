@@ -28,16 +28,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pystray
-from PIL import Image, ImageDraw
+
+import icon_mark
 
 APP_NAME = "摸鱼计时器"
 PORT = 47821
 DATA_DIR = Path(os.environ.get("APPDATA") or Path.home()) / "MoyuTimer"
 DATA_FILE = DATA_DIR / "data.json"
 PROFILE_DIR = DATA_DIR / "browser"
-
-GREEN = (15, 169, 126, 255)
-CORAL = (239, 112, 64, 255)
 
 DEFAULT_SALARY = {"salary": 0, "mode": "double", "start": "09:00", "end": "18:00", "lunch": 1}
 DEFAULT_SETTINGS = {"keepAlive": True}
@@ -217,6 +215,36 @@ class Store:
 
 
 # ---------------------------------------------------------------- HTTP
+_ASSETS = {}
+
+MANIFEST = {
+    "name": "摸鱼计时器",
+    "short_name": "摸鱼计时器",
+    "description": "专注 / 摸鱼双模式计时，附带按真实时间结算的工资条",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "background_color": "#f4f5f3",
+    "theme_color": "#0c7856",
+    "icons": [
+        {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+        {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    ],
+}
+
+
+def asset_bytes(kind):
+    """图标字节按需生成并缓存，避免每次打开窗口都重画。"""
+    if kind not in _ASSETS:
+        if kind == "ico":
+            _ASSETS[kind] = icon_mark.ico_bytes()
+        elif kind == "192":
+            _ASSETS[kind] = icon_mark.png_bytes(192)
+        else:
+            _ASSETS[kind] = icon_mark.png_bytes(512)
+    return _ASSETS[kind]
+
+
 class Handler(BaseHTTPRequestHandler):
     store = None
     server_version = "MoyuTimer"
@@ -239,14 +267,25 @@ class Handler(BaseHTTPRequestHandler):
                    "application/json; charset=utf-8")
 
     def do_GET(self):
-        if self.path in ("/", "/index.html"):
+        path = self.path.split("?")[0]
+        if path in ("/", "/index.html"):
             try:
                 self._send(Path(resource_path("ui", "index.html")).read_bytes(),
                            "text/html; charset=utf-8")
             except Exception as exc:
                 self._send(("读取界面失败: %s" % exc).encode("utf-8"),
                            "text/plain; charset=utf-8")
-        elif self.path.startswith("/api/state"):
+        elif path in ("/favicon.ico", "/icon.ico"):
+            self._send(asset_bytes("ico"), "image/x-icon")
+        elif path in ("/icon-192.png", "/apple-touch-icon.png",
+                      "/apple-touch-icon-precomposed.png"):
+            self._send(asset_bytes("192"), "image/png")
+        elif path == "/icon-512.png":
+            self._send(asset_bytes("512"), "image/png")
+        elif path in ("/manifest.webmanifest", "/manifest.json"):
+            self._send(json.dumps(MANIFEST, ensure_ascii=False).encode("utf-8"),
+                       "application/manifest+json; charset=utf-8")
+        elif path.startswith("/api/state"):
             self._json(self.store.snapshot())
         else:
             self._send(b"not found", "text/plain; charset=utf-8")
@@ -313,7 +352,35 @@ def app_url():
     return "http://127.0.0.1:%d/" % PORT
 
 
+def focus_existing():
+    """已经有窗口就把它提到前台，不再开第二个（否则任务栏会叠层）。"""
+    wins = find_app_windows()
+    if not wins:
+        return False
+    hwnd = wins[0]
+    try:
+        user32 = ctypes.windll.user32
+        user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+        user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, 9)          # SW_RESTORE
+        # 跨进程前台激活：先把输入队列挂到目标线程上
+        cur = ctypes.windll.kernel32.GetCurrentThreadId()
+        pid = wintypes.DWORD()
+        target = user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        user32.AttachThreadInput(cur, target, True)
+        user32.SetForegroundWindow(hwnd)
+        user32.BringWindowToTop(hwnd)
+        user32.AttachThreadInput(cur, target, False)
+    except Exception as exc:
+        log("focus failed: %r" % (exc,))
+    return True
+
+
 def open_window():
+    if focus_existing():
+        log("open_window: 已有窗口，直接提到前台")
+        return
     url = app_url()
     exe = find_browser()
     log("open_window url=%s browser=%s" % (url, exe))
@@ -395,12 +462,8 @@ def window_watch(store):
 
 # ---------------------------------------------------------------- 托盘
 def make_icon_image(size=64):
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    box = (7, 7, size - 7, size - 7)
-    d.arc(box, start=-90, end=200, fill=GREEN, width=9)
-    d.arc(box, start=204, end=270, fill=CORAL, width=9)
-    return img
+    """托盘图标与 exe / 任务栏图标同源，见 icon_mark。"""
+    return icon_mark.tray_image(size)
 
 
 TRAY = {"icon": None}

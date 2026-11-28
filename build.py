@@ -5,25 +5,18 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw
-
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import icon_mark  # noqa: E402  图标与托盘、任务栏同源
+
 NAME = "摸鱼计时器"
-GREEN = (15, 169, 126, 255)
-CORAL = (239, 112, 64, 255)
 
 
 def make_icon():
-    """画一个和界面上环形表盘同款的图标。"""
-    sizes = [16, 24, 32, 48, 64, 128, 256]
-    base = 256
-    img = Image.new("RGBA", (base, base), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    box = (28, 28, base - 28, base - 28)
-    d.arc(box, start=-90, end=200, fill=GREEN, width=34)
-    d.arc(box, start=205, end=272, fill=CORAL, width=34)
+    """把 icon_mark 画出的环形标存成多尺寸 ico。"""
     path = HERE / "icon.ico"
-    img.save(path, sizes=[(s, s) for s in sizes])
+    path.write_bytes(icon_mark.ico_bytes())
     return path
 
 

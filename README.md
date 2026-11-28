@@ -35,6 +35,7 @@
 | **上班鼓励器** | 按当前状态（专注 / 摸鱼 / 暂停 / 深夜）自动挑一句，也可以手动「换一句」 |
 | **桌面常驻** | 关窗后可选继续在托盘计时；托盘里可以直接开始 / 暂停 / 切换模式 |
 | **四个页签** | 计时 · 工资条 · 记录 · 设置，左侧图标栏切换 |
+| **统一图标** | 任务栏 / 托盘 / exe / 页签共用一枚环形标，由 `icon_mark.py` 一处绘制，改一处全套跟着变 |
 
 <table>
   <tr>
@@ -152,6 +153,8 @@ python app.py
 - **没走 Electron**。一个计时器不值得背 150 MB 的运行时；也没用内嵌 WebView——这台机器上那套桥接的返回值不稳定，改用 HTTP 后链路简单、可测、打包也小（约 17 MB 单文件）。
 - **单实例**。固定端口做探测，重复双击只会把已有窗口叫回来，不会起第二个计时器。
 - **关窗退出靠页面上报**。`pagehide` 时 `sendBeacon` 通知后端，后端延时 4 秒退出；期间若有新页面报到（刷新）就取消，所以 F5 不会误杀进程。窗口消失的轮询只作为浏览器被强杀时的兜底。
+- **任务栏图标走 favicon**。窗口归 Chrome 所有，进程图标改不了它，所以后端把 `/favicon.ico`、`/icon-192.png`、`/manifest.webmanifest` 一起供出去，由页面 `<link rel="icon">` 指定。Chrome 拿到后会把它设成窗口图标，Windows 再据此画任务栏按钮——实测 `WM_GETICON` 返回的就是这枚环形标。图标只有一份来源 `icon_mark.py`，exe 的 ico、托盘、favicon 都从它渲染。
+- **唤窗口不新开窗口**。`/api/show`、重复双击、托盘「打开」都先枚举同名窗口，有就 `SetForegroundWindow` 提上来，没有才启动 Chrome。否则任务栏会出现一堆叠起来的按钮。
 
 **接口**（本地，仅监听 127.0.0.1）
 
@@ -173,6 +176,7 @@ python app.py
 ```
 SlackingOffTimer/
 ├─ app.py              # 后端：计时核心、HTTP 服务、托盘、窗口管理
+├─ icon_mark.py        # 图标绘制：exe / 托盘 / 任务栏 / favicon 共用同一份
 ├─ ui/
 │  └─ index.html       # 整个前端（HTML + CSS + 原生 JS，无构建步骤）
 ├─ build.py            # 生成图标 + PyInstaller 打包
@@ -192,7 +196,7 @@ python build.py
 # 产物：dist/摸鱼计时器.exe
 ```
 
-`build.py` 会先用 Pillow 画一个和界面同款的环形图标，再调 PyInstaller 打成单文件窗口程序（`--onefile --windowed`，前端通过 `--add-data` 内嵌）。
+`build.py` 会先把 `icon_mark.py` 画出的环形标存成多尺寸 `icon.ico`（16 / 24 / 32 / 48 / 64 / 128 / 256），再调 PyInstaller 打成单文件窗口程序（`--onefile --windowed`，前端通过 `--add-data` 内嵌）。
 
 ---
 
