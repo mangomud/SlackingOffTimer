@@ -27,7 +27,7 @@
 
 ## 功能
 
-| | |
+| 功能 | 说明 |
 |---|---|
 | **双模式计时** | 专注 / 摸鱼一键切换，环形表盘显示今日两者的真实占比，中间是当前模式的累计时长 |
 | **真实工资条** | 月薪 + 双休 / 单休 / 大小周 + 上下班时间 + 午休时长，实时算出今日已赚、日薪进度、距离下班、本月进度与本月累计 |
@@ -37,14 +37,14 @@
 | **四个页签** | 计时 · 工资条 · 记录 · 设置，左侧图标栏切换 |
 
 <table>
-<tr>
-<td><img src="docs/screenshot-salary.png" alt="工资条"></td>
-<td><img src="docs/screenshot-record.png" alt="记录"></td>
-</tr>
-<tr>
-<td><img src="docs/screenshot-setting.png" alt="设置"></td>
-<td align="center">↑ 设置页含「关窗是否后台运行」与「删除本地数据」</td>
-</tr>
+  <tr>
+    <td align="center"><img src="docs/screenshot-salary.png" width="420"><br><sub>工资条：按真实上下班时间结算</sub></td>
+    <td align="center"><img src="docs/screenshot-record.png" width="420"><br><sub>记录：最近 7 天的专注与摸鱼</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshot-setting.png" width="420"><br><sub>设置：工资参数与应用行为</sub></td>
+    <td align="center" valign="middle"><sub>关窗是否后台运行、删除本地数据，都在设置页</sub></td>
+  </tr>
 </table>
 
 ---
