@@ -51,10 +51,20 @@
 
 ## 直接用
 
-1. 在 [Releases](https://github.com/mangomud/SlackingOffTimer/releases) 或仓库的 `dist/` 里取 `摸鱼计时器.exe`；
-2. 双击运行，会弹出一个独立的应用窗口（无地址栏）。
+**方式一：自己打包**（需要 Python 3.9+）
+
+```bash
+pip install -r requirements.txt
+python build.py
+# 产物：dist/摸鱼计时器.exe，双击即可
+```
+
+**方式二：下现成的 exe**
+
+[Releases](https://github.com/mangomud/SlackingOffTimer/releases) 里如果已经有 `摸鱼计时器.exe`，下载双击运行即可，会弹出一个独立的应用窗口（无地址栏）。
 
 > 首次运行 Windows SmartScreen 可能拦一下，因为 exe 没有代码签名：点「更多信息」→「仍要运行」即可，之后不再提示。
+> 仓库本身只放源码，不提交 17 MB 的二进制。
 
 不需要安装 Python，也不会写注册表。想卸载就把 exe 和 `%APPDATA%\MoyuTimer` 删掉。
 
