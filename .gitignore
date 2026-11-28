@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# PyInstaller
+build/
+build_*/
+dist/
+dist_*/
+*.spec
+
+# 生成物
+icon.ico
+
+# 设计草稿 / 临时文件
+_design/
+*.log
+*.bak
+
+# 编辑器
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
