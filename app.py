@@ -400,6 +400,8 @@ def open_window():
                 "--window-size=900,620",
                 "--disable-features=CalculateNativeWinOcclusion",
                 "--disable-backgrounding-occluded-windows",
+                # 关掉最后一个窗口就退出浏览器，不在后台留一个 chrome 进程吃内存
+                "--disable-background-mode",
             ],
             creationflags=flags,
         )
