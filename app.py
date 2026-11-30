@@ -315,6 +315,7 @@ class Handler(BaseHTTPRequestHandler):
                 cancel_pending_quit()
                 self._json({"ok": True})
             elif path == "/api/closing":
+                CLOSE_STATE["at"] = time.time()
                 schedule_quit(self.store)
                 self._json({"ok": True})
             elif path == "/api/open-dir":
@@ -444,22 +445,40 @@ def close_windows():
 
 
 def window_watch(store):
-    """兜底：页面没上报关闭（比如浏览器被强杀）时，靠窗口消失来判断。"""
+    """盯着窗口：该退就退；被外部干掉就开回来。"""
     time.sleep(6)
+    seen = bool(find_app_windows())
     misses = 0
+    handled = False          # 这次「窗口没了」已经处理过，别反复处理
     while True:
         time.sleep(2)
         if find_app_windows():
             misses = 0
+            seen = True
+            handled = False
             continue
+        if not seen:
+            continue         # 还没等到窗口第一次出现
         misses += 1
-        if misses < 3:
-            continue          # 刚启动窗口可能还没出来，也可能只是瞬断
-        if store.data["settings"].get("keepAlive", True):
+        if misses < 3 or handled:
+            continue         # 瞬断，或者这轮已经处理过了
+        handled = True
+
+        if not store.data["settings"].get("keepAlive", True):
+            log("窗口消失且 keepAlive=false -> 退出")
+            shutdown_all()
+            return
+
+        quiet = time.time() - CLOSE_STATE["at"]
+        if quiet < 30:
+            log("窗口已关（%.0fs 前收到关闭上报）-> 留在托盘" % quiet)
             continue
-        log("窗口消失且 keepAlive=false -> 退出")
-        shutdown_all()
-        return
+        if time.time() - REOPEN_STATE["at"] < 180:
+            log("窗口又没了，3 分钟内重开过 -> 不再重开")
+            continue
+        log("窗口自己消失（%.0fs 内没有关闭上报）-> 重新打开" % quiet)
+        REOPEN_STATE["at"] = time.time()
+        open_window()
 
 
 # ---------------------------------------------------------------- 托盘
@@ -514,28 +533,45 @@ def build_tray(store):
 
 # ---------------------------------------------------------------- 生命周期
 HTTPD = {"server": None}
-PENDING = {"timer": None}
+PENDING = {"token": None}       # 挂着的退出任务，用 token 判断有没有被取消
+CLOSE_STATE = {"at": 0.0}       # 最近一次「页面说我要关了」的时刻
+REOPEN_STATE = {"at": 0.0}      # 最近一次自动把窗口开回来的时刻
 
 
 def cancel_pending_quit():
-    t = PENDING.get("timer")
-    if t:
-        try:
-            t.cancel()
-        except Exception:
-            pass
-        PENDING["timer"] = None
+    PENDING["token"] = None
 
 
 def schedule_quit(store):
-    """页面报告自己要关了：给几秒缓冲，期间若有新页面报到（刷新）就取消。"""
+    """页面报告自己要关了。
+
+    不能照做。pagehide 不只在关窗时触发：页面进 bfcache、被 Chrome 丢弃、
+    系统休眠唤醒，都会走一遍。所以先等 4 秒（给刷新留缓冲），再确认窗口
+    真的没了才退，窗口还在就当没这回事。
+    """
     if store.data["settings"].get("keepAlive", True):
         return
-    cancel_pending_quit()
-    t = threading.Timer(4.0, shutdown_all)
-    t.daemon = True
-    PENDING["timer"] = t
-    t.start()
+    token = object()
+    PENDING["token"] = token
+
+    def worker():
+        time.sleep(4.0)
+        if PENDING.get("token") is not token:
+            return
+        for _ in range(3):              # 关窗动画有几百毫秒，多给几次机会
+            if not find_app_windows():
+                break
+            time.sleep(1.0)
+        if PENDING.get("token") is not token:
+            return
+        if find_app_windows():
+            log("收到关闭上报，但窗口还在 -> 不退出")
+            PENDING["token"] = None
+            return
+        log("窗口确已关闭 -> 退出")
+        shutdown_all()
+
+    threading.Thread(target=worker, daemon=True).start()
 
 
 def shutdown_all():

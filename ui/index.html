@@ -2294,10 +2294,11 @@
             }
         });
 
-        // 关窗/刷新时通知后端；如果设置里是「关窗即退出」，后端会延时退出，
-        // 期间如果有新页面报到（刷新）就取消
-        window.addEventListener('pagehide', () => {
-            if (!IS_APP) return;
+        // 关窗/刷新时通知后端；如果设置里是「关窗即退出」，后端会先确认窗口真的没了再退。
+        // pagehide 也会在页面进 bfcache、被浏览器冻结时触发，那种情况 e.persisted 为 true，
+        // 页面还在，不能当成「用户关了窗口」。
+        window.addEventListener('pagehide', e => {
+            if (!IS_APP || e.persisted) return;
             try { navigator.sendBeacon('/api/closing'); } catch (e) { }
         });
     </script>
