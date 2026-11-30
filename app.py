@@ -37,6 +37,10 @@ DATA_DIR = Path(os.environ.get("APPDATA") or Path.home()) / "MoyuTimer"
 DATA_FILE = DATA_DIR / "data.json"
 PROFILE_DIR = DATA_DIR / "browser"
 
+# 用系统自带的 WebView2 开窗口（不启动浏览器进程），由 MOYU_GUI=webview 打开
+USE_WEBVIEW = os.environ.get("MOYU_GUI", "").strip().lower() == "webview"
+WEBVIEW = {"win": None}
+
 DEFAULT_SALARY = {"salary": 0, "mode": "double", "start": "09:00", "end": "18:00", "lunch": 1}
 DEFAULT_SETTINGS = {"keepAlive": True}
 
@@ -379,6 +383,14 @@ def focus_existing():
 
 
 def open_window():
+    win = WEBVIEW.get("win")
+    if win is not None:
+        try:
+            win.show()
+            win.restore()
+        except Exception as exc:
+            log("webview show 失败: %r" % (exc,))
+        return
     if focus_existing():
         log("open_window: 已有窗口，直接提到前台")
         return
@@ -575,7 +587,14 @@ def schedule_quit(store):
 
 
 def shutdown_all():
-    close_windows()
+    win = WEBVIEW.get("win")
+    if win is not None:
+        try:
+            win.destroy()
+        except Exception:
+            pass
+    else:
+        close_windows()
     try:
         if TRAY.get("icon"):
             TRAY["icon"].stop()
@@ -588,6 +607,48 @@ def shutdown_all():
         pass
     time.sleep(0.2)
     os._exit(0)
+
+
+def run_webview(store):
+    """用系统自带的 WebView2 开窗口。
+
+    窗口归本进程所有：不会因为有浏览器进程被关掉而消失，任务栏图标也直接是 exe 的。
+    必须在主线程调用，它会一直阻塞到窗口被销毁。
+    """
+    import webview
+
+    os.environ.setdefault(
+        "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+        "--disable-features=CalculateNativeWinOcclusion"
+        " --disable-backgrounding-occluded-windows"
+        " --disable-background-timer-throttling",
+    )
+    win = webview.create_window(
+        APP_NAME, app_url(), width=900, height=620,
+        background_color="#f4f5f3", text_select=True,
+    )
+    WEBVIEW["win"] = win
+
+    def on_closing():
+        CLOSE_STATE["at"] = time.time()
+        if store.data["settings"].get("keepAlive", True):
+            log("窗口关闭 -> 收进托盘（webview 模式）")
+            try:
+                win.hide()
+            except Exception:
+                pass
+            return False          # 取消这次关闭
+        log("窗口关闭且 keepAlive=false -> 退出（webview 模式）")
+        threading.Thread(target=shutdown_all, daemon=True).start()
+        return True
+
+    win.events.closing += on_closing
+    log("webview 模式启动 %s" % app_url())
+    try:
+        webview.start(gui="edgechromium", debug=False)
+    finally:
+        WEBVIEW["win"] = None
+        log("webview 主循环结束")
 
 
 class Server(ThreadingHTTPServer):
@@ -651,8 +712,16 @@ def main():
 
     # 自动化测试时不弹窗
     if not os.environ.get("MOYU_NO_WINDOW"):
-        open_window()
-        threading.Thread(target=window_watch, args=(store,), daemon=True).start()
+        if USE_WEBVIEW:
+            try:
+                run_webview(store)          # 阻塞到窗口销毁
+            except Exception as exc:
+                log("webview 起不来（%r），退回浏览器窗口" % (exc,))
+                open_window()
+                threading.Thread(target=window_watch, args=(store,), daemon=True).start()
+        else:
+            open_window()
+            threading.Thread(target=window_watch, args=(store,), daemon=True).start()
 
     try:
         while True:

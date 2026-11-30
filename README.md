@@ -67,6 +67,24 @@ python build.py
 
 改代码的时候不用打包，`python app.py` 就行。改完 `ui/index.html` 在窗口里按 F5 直接生效，后端每次请求都重新读文件。
 
+### 不想让它拉浏览器进程
+
+默认的窗口是用本机 Chrome 或 Edge 的 `--app` 模式开的，会有个 chrome 进程。另有一个 WebView2 版入口 `app_webview.py`，用 Windows 自带的 WebView2 渲染，不启动浏览器：
+
+```
+python app_webview.py
+```
+
+打包时把入口换成它，再多带两个参数：
+
+```
+python -m PyInstaller --onefile --windowed --name 摸鱼计时器 app_webview.py ^
+  --add-data "ui;ui" --hidden-import pystray._win32 ^
+  --collect-all webview --collect-all pythonnet
+```
+
+这个模式还在试：窗口归自己，不会因为浏览器被关掉而消失，图标也是 exe 自己的。但有的机器上 WebView2 起不来（窗口一片空白），所以没设成默认。跑不起来就删掉，不影响原版。
+
 ## 用法
 
 快捷键（焦点在输入框里时不起作用）：`空格` 开始 / 暂停，`S` 切换档位。
