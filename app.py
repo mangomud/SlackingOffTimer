@@ -41,7 +41,8 @@ PROFILE_DIR = DATA_DIR / "browser"
 USE_WEBVIEW = os.environ.get("MOYU_GUI", "").strip().lower() == "webview"
 WEBVIEW = {"win": None}
 
-DEFAULT_SALARY = {"salary": 0, "mode": "double", "start": "09:00", "end": "18:00", "lunch": 1}
+DEFAULT_SALARY = {"salary": 0, "mode": "double", "start": "09:00", "end": "18:00",
+                  "lunch": 1, "payday": 0}
 DEFAULT_SETTINGS = {"keepAlive": True}
 
 
@@ -175,7 +176,7 @@ class Store:
         if isinstance(cfg, dict):
             with self.lock:
                 sal = self.data["salary"]
-                for k in ("salary", "mode", "start", "end", "lunch"):
+                for k in ("salary", "mode", "start", "end", "lunch", "payday"):
                     if k in cfg:
                         sal[k] = cfg[k]
             self.save()
@@ -615,7 +616,10 @@ def run_webview(store):
     窗口归本进程所有：不会因为有浏览器进程被关掉而消失，任务栏图标也直接是 exe 的。
     必须在主线程调用，它会一直阻塞到窗口被销毁。
     """
-    import webview
+    # 用 importlib 而不是 import 语句：避免 PyInstaller 把 webview / pythonnet
+    # 一并打进默认的浏览器版 exe（那会让体积从 17MB 涨到 20MB 以上）。
+    import importlib
+    webview = importlib.import_module("webview")
 
     os.environ.setdefault(
         "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",

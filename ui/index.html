@@ -516,6 +516,107 @@
             letter-spacing: .3px;
         }
 
+        /* ---------- 发薪日 ---------- */
+        .payday {
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            gap: 11px;
+            padding: 11px 15px;
+            border-radius: var(--radius);
+            background: var(--card);
+            border: 1px solid var(--line);
+            box-shadow: var(--shadow);
+            cursor: pointer;
+            transition: border-color .3s, background .3s;
+        }
+
+        .payday:hover { border-color: var(--accent); }
+
+        .payday-emoji {
+            font-size: 17px;
+            line-height: 1;
+        }
+
+        .payday-info {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .payday-title {
+            font-size: 12.5px;
+            font-weight: 700;
+            letter-spacing: .2px;
+        }
+
+        .payday-sub {
+            font-size: 11.5px;
+            color: var(--muted);
+            margin-top: 2px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .payday-num {
+            font-size: 19px;
+            font-weight: 800;
+            letter-spacing: -.4px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .payday-num small {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--muted);
+            margin-left: 2px;
+        }
+
+        .payday-set {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--accent);
+        }
+
+        .payday.today {
+            background: linear-gradient(135deg, var(--accent-l), var(--card) 72%);
+            border-color: var(--accent);
+        }
+
+        .payday.today .payday-title { color: var(--accent); }
+
+        .payday.today .payday-num {
+            animation: payPop 1.8s ease-in-out infinite;
+        }
+
+        @keyframes payPop {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.14); }
+        }
+
+        .payday .confetti {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+        }
+
+        .payday .confetti i {
+            position: absolute;
+            top: -10px;
+            width: 5px;
+            height: 9px;
+            border-radius: 1px;
+            opacity: 0;
+            animation: confettiFall 2.6s linear infinite;
+        }
+
+        @keyframes confettiFall {
+            0% { transform: translateY(0) rotate(0deg); opacity: 0; }
+            12% { opacity: 1; }
+            100% { transform: translateY(96px) rotate(320deg); opacity: 0; }
+        }
+
         /* ---------- 鼓励器 ---------- */
         .cheer {
             position: relative;
@@ -1281,6 +1382,16 @@
                                 </div>
                             </section>
 
+                            <section class="payday" id="paydayCard" title="点一下去设置">
+                                <span class="payday-emoji" id="paydayEmoji">💰</span>
+                                <div class="payday-info">
+                                    <div class="payday-title" id="paydayTitle">发薪日</div>
+                                    <div class="payday-sub" id="paydaySub">去设置里填一个日子</div>
+                                </div>
+                                <div class="payday-num" id="paydayNum">—</div>
+                                <div class="confetti" id="paydayConfetti"></div>
+                            </section>
+
                             <div class="cheer">
                                 <div class="cheer-top">
                                     <span class="cheer-emoji" id="cheerEmoji">💪</span>
@@ -1383,6 +1494,10 @@
                                     <input type="number" id="inpSalary" min="0" step="100" placeholder="8000">
                                 </div>
                                 <div class="field">
+                                    <label>发薪日（每月几号）</label>
+                                    <input type="number" id="inpPayday" min="1" max="31" step="1" placeholder="15">
+                                </div>
+                                <div class="field">
                                     <label>午休时长（小时）</label>
                                     <input type="number" id="inpLunch" min="0" max="4" step="0.5" placeholder="1">
                                 </div>
@@ -1462,7 +1577,7 @@
             mode: 'focus',
             running: false,
             history: {},
-            salary: { salary: 0, mode: 'double', start: '09:00', end: '18:00', lunch: 1 },
+            salary: { salary: 0, mode: 'double', start: '09:00', end: '18:00', lunch: 1, payday: 0 },
             settings: { keepAlive: true }
         };
         let IS_APP = false;
@@ -1904,10 +2019,92 @@
             }
         }
 
+        /* ---------- 发薪日 ---------- */
+        let paydayFired = '';
+
+        // 每月 day 号发薪；当月没有这一天（比如 2 月 31 号）就按月末算
+        function paydayInfo() {
+            const day = parseInt(S.salary.payday, 10);
+            if (!(day >= 1 && day <= 31)) return null;
+
+            const now = new Date();
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const thisLast = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+            let target = new Date(now.getFullYear(), now.getMonth(), Math.min(day, thisLast));
+            if (today > target) {
+                const nextLast = new Date(now.getFullYear(), now.getMonth() + 2, 0).getDate();
+                target = new Date(now.getFullYear(), now.getMonth() + 1, Math.min(day, nextLast));
+            }
+            const days = Math.round((target - today) / 86400000);
+            return { day, target, days, isToday: days === 0 };
+        }
+
+        function spawnConfetti() {
+            const box = $('paydayConfetti');
+            if (!box || box.childElementCount) return;
+            const colors = ['#0fa47a', '#ef6a45', '#f2c14e', '#5aa9e6'];
+            for (let i = 0; i < 14; i++) {
+                const bit = document.createElement('i');
+                bit.style.left = (4 + Math.random() * 92).toFixed(1) + '%';
+                bit.style.background = colors[i % colors.length];
+                bit.style.animationDelay = (Math.random() * 1.6).toFixed(2) + 's';
+                bit.style.animationDuration = (2.2 + Math.random() * 1.1).toFixed(2) + 's';
+                box.appendChild(bit);
+            }
+        }
+
+        function renderPayday() {
+            const card = $('paydayCard');
+            const info = paydayInfo();
+            const title = $('paydayTitle');
+            const sub = $('paydaySub');
+            const num = $('paydayNum');
+            const emoji = $('paydayEmoji');
+
+            if (!info) {
+                card.classList.remove('today');
+                emoji.textContent = '💰';
+                title.textContent = '发薪日';
+                sub.textContent = '去设置里填一个日子';
+                num.innerHTML = '<span class="payday-set">去设置</span>';
+                $('paydayConfetti').innerHTML = '';
+                return;
+            }
+
+            const label = (info.target.getMonth() + 1) + ' 月 ' + info.target.getDate() + ' 日';
+            if (info.isToday) {
+                const salary = Number(S.salary.salary) || 0;
+                card.classList.add('today');
+                emoji.textContent = '🎉';
+                title.textContent = '今天发薪';
+                if (salary > 0) {
+                    sub.textContent = label + ' · 工资到账';
+                    num.textContent = '¥' + Math.round(salary).toLocaleString('zh-CN');
+                } else {
+                    sub.textContent = label;
+                    num.textContent = '🎉';
+                }
+                spawnConfetti();
+                const key = dateKey(new Date());
+                if (paydayFired !== key) {
+                    paydayFired = key;
+                    toast('发薪日到了，今天摸鱼不亏');
+                }
+            } else {
+                card.classList.remove('today');
+                emoji.textContent = '💰';
+                title.textContent = '距发薪日';
+                sub.textContent = label + (info.days <= 3 ? ' · 快了' : '');
+                num.innerHTML = info.days + '<small>天</small>';
+                $('paydayConfetti').innerHTML = '';
+            }
+        }
+
         /* ---------- 统一渲染 ---------- */
         function renderAll() {
             renderTimer();
             renderSalary();
+            renderPayday();
             renderChart();
             syncCheer();
             syncSettings();
@@ -1918,6 +2115,7 @@
             const active = document.activeElement;
             if (!active || !active.closest || !active.closest('.form')) {
                 $('inpSalary').value = Number(cfg.salary) > 0 ? cfg.salary : '';
+                $('inpPayday').value = Number(cfg.payday) >= 1 ? cfg.payday : '';
                 $('inpLunch').value = cfg.lunch;
                 $('inpStart').value = cfg.start;
                 $('inpEnd').value = cfg.end;
@@ -1930,7 +2128,8 @@
             const netH = (info.netMin / 60).toFixed(1).replace(/\.0$/, '');
             $('panelNote').textContent =
                 `本月 ${info.workdays} 个工作日 · 日薪 ${money(info.daily)} · 时薪 ${money(info.hourly)} · 净工时 ${netH}h`
-                + (cfg.mode === 'bigsmall' ? ` · 本周是${info.bigWeek ? '双休' : '单休'}周` : '');
+                + (cfg.mode === 'bigsmall' ? ` · 本周是${info.bigWeek ? '双休' : '单休'}周` : '')
+                + (Number(cfg.payday) >= 1 ? ` · 每月 ${cfg.payday} 号发薪（当月没有这天按月末）` : '');
 
             const keep = S.settings.keepAlive !== false;
             const sw = $('keepAliveSwitch');
@@ -1949,7 +2148,7 @@
                 running: !!st.running,
                 history: st.history || {},
                 salary: Object.assign(
-                    { salary: 0, mode: 'double', start: '09:00', end: '18:00', lunch: 1 },
+                    { salary: 0, mode: 'double', start: '09:00', end: '18:00', lunch: 1, payday: 0 },
                     st.salary || {}
                 ),
                 settings: Object.assign({ keepAlive: true }, st.settings || {}),
@@ -2217,6 +2416,17 @@
             queueSalary({ lunch: Math.min(4, v) });
         });
 
+        $('inpPayday').addEventListener('input', e => {
+            let v = parseInt(e.target.value, 10);
+            if (!isFinite(v) || v < 1) v = 0;
+            v = Math.min(31, v);
+            S.salary.payday = v;
+            queueSalary({ payday: v });
+            renderPayday();
+        });
+
+        $('paydayCard').addEventListener('click', () => activateTab('setting'));
+
         ['inpStart', 'inpEnd'].forEach(id => {
             $(id).addEventListener('input', e => {
                 if (hmToMin(e.target.value) == null) return;
@@ -2271,7 +2481,7 @@
             } else {
                 S.history = {};
                 S.running = false;
-                S.salary = { salary: 0, mode: 'double', start: '09:00', end: '18:00', lunch: 1 };
+                S.salary = { salary: 0, mode: 'double', start: '09:00', end: '18:00', lunch: 1, payday: 0 };
                 saveLocal();
             }
             renderAll();
